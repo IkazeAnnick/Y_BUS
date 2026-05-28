@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, Link } from 'react-router-dom'
 
 function Login({ setUser }) {
   const [UserName, setUserName] = useState('')
@@ -13,9 +13,7 @@ function Login({ setUser }) {
 
     const response = await fetch('http://localhost:3000/api/auth/login', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
+      headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
       body: JSON.stringify({ UserName, Password })
     })
@@ -38,15 +36,28 @@ function Login({ setUser }) {
   }
 
   return (
-    <main className="page login-page">
-      <section className="card login-card">
-        <h1>Ticket Bus System Login</h1>
-        <p>Customers must use the username and password created by the admin.</p>
+    <main className="min-h-screen flex items-center justify-center bg-bg">
+      <section className="w-full max-w-md bg-surface p-6 rounded-2xl shadow-lg border border-surface-hover">
+        
+        <h1 className="text-2xl font-bold text-text text-center mb-2">
+          Bus Ticket System
+        </h1>
 
-        <form onSubmit={handleLogin} className="form-grid">
+        <p className="text-sm text-text/70 text-center mb-6">
+          Login to continue
+        </p>
+
+        {message && (
+          <div className="bg-red-500/10 text-red-400 p-2 rounded mb-4 text-sm text-center">
+            {message}
+          </div>
+        )}
+
+        <form onSubmit={handleLogin} className="space-y-4">
           <div>
-            <label>Username</label>
+            <label className="text-sm text-text/70">Username</label>
             <input
+              className="w-full mt-1 p-2 rounded bg-bg border border-surface-hover text-text outline-none focus:border-text"
               value={UserName}
               onChange={(e) => setUserName(e.target.value)}
               required
@@ -54,19 +65,30 @@ function Login({ setUser }) {
           </div>
 
           <div>
-            <label>Password</label>
+            <label className="text-sm text-text/70">Password</label>
             <input
               type="password"
+              className="w-full mt-1 p-2 rounded bg-bg border border-surface-hover text-text outline-none focus:border-text"
               value={Password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
           </div>
 
-          <button type="submit">Login</button>
+          <button
+            type="submit"
+            className="w-full bg-text text-bg py-2 rounded hover:opacity-90 transition"
+          >
+            Login
+          </button>
         </form>
 
-        {message && <p>{message}</p>}
+        <p className="text-center text-sm text-text/70 mt-4">
+          Don’t have an account?{' '}
+          <Link to="/register" className="text-text underline">
+            Register
+          </Link>
+        </p>
       </section>
     </main>
   )

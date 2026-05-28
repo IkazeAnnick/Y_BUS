@@ -111,7 +111,7 @@ function cleanOldSchedules(done) {
     JOIN yk_buses b ON s.BusID = b.BusID
     JOIN yk_bookings bk ON s.ScheduleID = bk.ScheduleID
     LEFT JOIN (
-      SELECT ScheduleID, SUM(SeatNumber) AS BookedSeats
+      SELECT ScheduleID, COUNT(*) AS BookedSeats
       FROM yk_bookings
       WHERE PaymentStatus <> 'canceled'
       GROUP BY ScheduleID
@@ -124,7 +124,7 @@ function cleanOldSchedules(done) {
     DELETE s FROM yk_schedules s
     JOIN yk_buses b ON s.BusID = b.BusID
     LEFT JOIN (
-      SELECT ScheduleID, SUM(SeatNumber) AS BookedSeats
+      SELECT ScheduleID, COUNT(*) AS BookedSeats
       FROM yk_bookings
       WHERE PaymentStatus <> 'canceled'
       GROUP BY ScheduleID
@@ -143,30 +143,46 @@ function cleanOldSchedules(done) {
 }
 
 function checkSeats(data, editId, res, next) {
-  const seats = Number(data.SeatNumber);
+  const seat = Number(data.SeatNumber);
+
   const sql = `
-    SELECT b.TotalSeats, s.ScheduleStatus, s.EstimatedArrivalTime <= NOW() AS IsOver,
-      IFNULL(SUM(CASE WHEN bk.BookingID <> ? THEN bk.SeatNumber ELSE 0 END), 0) AS BookedSeats
+    SELECT b.TotalSeats, s.ScheduleStatus, s.EstimatedArrivalTime <= NOW() AS IsOver
     FROM yk_schedules s
     JOIN yk_buses b ON s.BusID = b.BusID
-    LEFT JOIN yk_bookings bk ON s.ScheduleID = bk.ScheduleID AND bk.PaymentStatus <> 'canceled'
     WHERE s.ScheduleID = ?
-    GROUP BY b.TotalSeats, s.EstimatedArrivalTime, s.ScheduleStatus
   `;
 
-  db.query(sql, [editId || 0, data.ScheduleID], (err, rows) => {
+  db.query(sql, [data.ScheduleID], (err, rows) => {
     if (err) return sendError(res, err);
     if (!rows.length) return res.status(400).json({ message: 'Schedule not found' });
-    if (rows[0].ScheduleStatus === 'canceled' || rows[0].IsOver) {
-      return res.status(400).json({ message: 'This bus is no longer available' });
+
+    const schedule = rows[0];
+
+    if (schedule.ScheduleStatus === 'canceled' || schedule.IsOver) {
+      return res.status(400).json({ message: 'Bus not available' });
     }
 
-    const available = rows[0].TotalSeats - rows[0].BookedSeats;
-    if (seats < 1 || seats > available) {
-      return res.status(400).json({ message: `Only ${available} seats available` });
-    }
+    const bookedSql = `
+      SELECT SeatNumber
+      FROM yk_bookings
+      WHERE ScheduleID = ? AND PaymentStatus <> 'canceled'
+    `;
 
-    next();
+    db.query(bookedSql, [data.ScheduleID], (err, booked) => {
+      if (err) return sendError(res, err);
+
+      const taken = booked.map(b => Number(b.SeatNumber));
+
+      if (taken.includes(seat)) {
+        return res.status(400).json({ message: `Seat ${seat} already booked` });
+      }
+
+      if (seat < 1 || seat > schedule.TotalSeats) {
+        return res.status(400).json({ message: 'Invalid seat number' });
+      }
+
+      next();
+    });
   });
 }
 
@@ -303,10 +319,10 @@ app.get('/api/schedules', requireAdmin, (req, res) => {
     FROM yk_schedules s
     LEFT JOIN yk_buses b ON s.BusID = b.BusID
     LEFT JOIN (
-      SELECT ScheduleID, SUM(SeatNumber) AS BookedSeats
-      FROM yk_bookings
-      WHERE PaymentStatus <> 'canceled'
-      GROUP BY ScheduleID
+      SELECT ScheduleID, COUNT(*) AS BookedSeats
+FROM yk_bookings
+WHERE PaymentStatus <> 'canceled'
+GROUP BY ScheduleID
     ) booked ON s.ScheduleID = booked.ScheduleID
     ORDER BY s.ScheduleID DESC
   `;
@@ -328,10 +344,10 @@ app.get('/api/customer/schedules', requireLogin, (req, res) => {
     FROM yk_schedules s
     JOIN yk_buses b ON s.BusID = b.BusID
     LEFT JOIN (
-      SELECT ScheduleID, SUM(SeatNumber) AS BookedSeats
-      FROM yk_bookings
-      WHERE PaymentStatus <> 'canceled'
-      GROUP BY ScheduleID
+      SELECT ScheduleID, COUNT(*) AS BookedSeats
+FROM yk_bookings
+WHERE PaymentStatus <> 'canceled'
+GROUP BY ScheduleID
     ) booked ON s.ScheduleID = booked.ScheduleID
     WHERE s.ScheduleStatus <> 'canceled'
     ORDER BY s.DepartureTime ASC
@@ -379,6 +395,47 @@ app.delete('/api/schedules/:id', requireAdmin, (req, res) => {
   db.query('DELETE FROM yk_schedules WHERE ScheduleID = ?', [req.params.id], (err) => {
     if (err) return sendError(res, err);
     return res.json({ message: 'Schedule deleted' });
+  });
+});
+app.get('/api/schedules/:id/seats', requireLogin, (req, res) => {
+  const scheduleId = req.params.id;
+
+  const scheduleSql = `
+    SELECT b.TotalSeats
+    FROM yk_schedules s
+    JOIN yk_buses b ON s.BusID = b.BusID
+    WHERE s.ScheduleID = ?
+  `;
+
+  db.query(scheduleSql, [scheduleId], (err, schedule) => {
+    if (err) return res.status(500).json({ message: 'Server error' });
+
+    if (!schedule.length) {
+      return res.status(404).json({ message: 'Schedule not found' });
+    }
+
+    const totalSeats = schedule[0].TotalSeats;
+
+    const bookedSql = `
+      SELECT SeatNumber
+      FROM yk_bookings
+      WHERE ScheduleID = ? AND PaymentStatus <> 'canceled'
+    `;
+
+    db.query(bookedSql, [scheduleId], (err, booked) => {
+      if (err) return res.status(500).json({ message: 'Server error' });
+
+      const bookedSeats = booked.map(s => Number(s.SeatNumber));
+
+      const availableSeats = [];
+      for (let i = 1; i <= totalSeats; i++) {
+        if (!bookedSeats.includes(i)) {
+          availableSeats.push(i);
+        }
+      }
+
+      res.json({ availableSeats });
+    });
   });
 });
 

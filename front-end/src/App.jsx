@@ -6,7 +6,7 @@ import Schedules from './pages/Schedules';
 import Bookings from './pages/Bookings';
 import Reports from './pages/Reports';
 import Customer from './pages/Customer';
-import Users from './pages/Users';
+import Register from './pages/Register';
 import './App.css';
 
 function getSavedUser() {
@@ -35,7 +35,6 @@ function Navbar({ setUser }) {
         <Link to="/schedules">Schedules</Link>
         <Link to="/bookings">Bookings</Link>
         <Link to="/reports">Reports</Link>
-        <Link to="/users">Users</Link>
         <button onClick={logout}>Logout</button>
       </div>
     </nav>
@@ -119,6 +118,7 @@ function App() {
       <Routes>
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="/login" element={<Login setUser={setUser} />} />
+        <Route path="/register" element={<Register />} />
 
         <Route element={<CustomerLayout user={user} setUser={setUser} />}>
           <Route path="/customer" element={<Customer />} />
@@ -129,7 +129,7 @@ function App() {
           <Route path="/schedules" element={<Schedules />} />
           <Route path="/bookings" element={<Bookings />} />
           <Route path="/reports" element={<Reports />} />
-          <Route path="/users" element={<Users />} />
+          
         </Route>
       </Routes>
     </BrowserRouter>
