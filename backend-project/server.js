@@ -211,10 +211,37 @@ app.post('/api/auth/login', (req, res) => {
     return res.json({ message: 'Login successful', user: req.session.user });
   });
 });
+app.post('/api/auth/register', async (req, res) => {
+  const { UserName, Password } = req.body;
 
+  if (!UserName || !Password) {
+    return res.status(400).json({ message: 'All fields are required' });
+  }
+
+  const checkSql = 'SELECT UserID FROM yk_users WHERE UserName = ? LIMIT 1';
+
+  db.query(checkSql, [UserName], async (err, result) => {
+    if (err) return sendError(res, err);
+
+    if (result.length > 0) {
+      return res.status(400).json({ message: 'Username already exists' });
+    }
+
+    const hash = await bcrypt.hash(Password, 10);
+
+    const insertSql = 'INSERT INTO yk_users (UserName, Password, UserRole) VALUES (?, ?, ?)';
+
+    db.query(insertSql, [UserName, hash, 'customer'], (err) => {
+      if (err) return sendError(res, err);
+
+      return res.json({ message: 'User registered' });
+    });
+  });
+});
 app.get('/api/auth/me', requireLogin, (req, res) => {
   return res.json(req.session.user);
 });
+
 
 app.post('/api/auth/logout', requireLogin, (req, res) => {
   req.session.destroy((err) => {
